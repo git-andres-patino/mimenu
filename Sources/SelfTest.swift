@@ -154,6 +154,16 @@ enum SelfTest {
         c2.copy(ClipItem(text: "copiado")); c2.poll()
         check("clipboard.copy-roundtrip", pb.string(forType: .string) == "copiado" && c2.items.first == ClipItem(text: "copiado"), "\(c2.items)")
 
+        // Save as file: the file holds the full text and the clipboard holds its path
+        let long = String(repeating: "línea larga ñ 😀\n", count: 20_000)
+        let files = dir.appendingPathComponent("files")
+        let txtURL = c2.saveAsFile(long, ext: "txt", dir: files)
+        check("clipboard.file-txt", txtURL?.pathExtension == "txt" && txtURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } == long)
+        check("clipboard.file-path-copied", txtURL != nil && pb.string(forType: .string) == txtURL?.path, pb.string(forType: .string) ?? "nil")
+        let mdURL = c2.saveAsFile(long, ext: "md", dir: files)
+        check("clipboard.file-md", mdURL?.pathExtension == "md" && mdURL != txtURL && mdURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } == long)
+        check("clipboard.file-unwritable", c2.saveAsFile("x", ext: "txt", dir: URL(fileURLWithPath: "/System/mimenu-no")) == nil)
+
         // Images
         let a = pngData(40, 30, .red), b = pngData(20, 10, .blue)
         writeImage(a); c.poll()

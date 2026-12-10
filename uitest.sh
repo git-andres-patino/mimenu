@@ -6,6 +6,7 @@
 # Accessibility permission: the ad-hoc signature changes on every rebuild, which invalidates the app's own grant.
 # Leaves the machine as found: toggles, brightness, clipboard text + history file, windows, keyboard cleaning off.
 cd "$(dirname "$0")"
+export LC_ALL=en_US.UTF-8   # pbcopy/pbpaste read the locale: without it non-ASCII text turns into MacRoman mojibake
 APP="$PWD/MiMenu.app"
 T=$(mktemp -d); chmod 700 "$T"
 HIST="$HOME/Library/Application Support/MiMenu/clipboard.json"
@@ -140,6 +141,25 @@ on imageRow(w)
   end tell
   return ""
 end imageRow
+on valueRow(w, v)
+  tell application "System Events" to tell process "MiMenu"
+    set c to entire contents of w
+    repeat with e in c
+      try
+        if role of e is "AXButton" and (value of e) is v then
+          set {x, y} to position of e
+          set {sw, sh} to size of e
+          return "" & (x + sw div 2) & " " & (y + sh div 2) & " " & sh
+        end if
+      end try
+    end repeat
+  end tell
+  return ""
+end valueRow
+on panelValueRow(v)
+  my openPanel()
+  return my valueRow(my panelWin(), v)
+end panelValueRow
 on panelImageRow()
   my openPanel()
   return my imageRow(my panelWin())
@@ -242,7 +262,7 @@ cleanup() {
         [ -n "$ORIG_BRIGHT" ] && restore_bright >/dev/null 2>&1
         osascript -e 'tell application "System Events" to tell process "MiMenu" to if (count of windows) > 0 then key code 53' 2>/dev/null
     fi
-    [ "$HAD_CLIP" = 1 ] && [ "$CLIP_DONE" != 1 ] && pbcopy < "$T/clip.txt"
+    if [ "$HAD_IMG" = 1 ]; then "$H" setclip "$T/clip.png" >/dev/null; elif [ "$HAD_CLIP" = 1 ] && [ "$CLIP_DONE" != 1 ]; then pbcopy < "$T/clip.txt"; fi
     if [ "$HAD_HIST" = 1 ] && ! cmp -s "$T/hist.json" "$HIST"; then   # history file picked up the test strings: restore it with the app stopped
         pkill -x MiMenu; sleep 1; cp "$T/hist.json" "$HIST"; launch
     fi
@@ -345,6 +365,7 @@ default: exit(2)
 SWIFT
 swiftc -O -o "$T/h" "$T/h.swift" 2>"$T/swiftc.log" || { cat "$T/swiftc.log"; echo "FAIL helper.compile"; exit 1; }
 H="$T/h"
+[ ! -s "$T/clip.txt" ] && [ "$("$H" getclip "$T/clip.png")" != NONE ] && HAD_IMG=1   # the user had an image copied, not text
 # The paste target for clipboard.pick_pastes: our own window with a text view, so no user document is ever involved.
 cat > "$T/p.swift" <<'SWIFT'
 import AppKit
@@ -404,7 +425,8 @@ for t in "Liberar memoria" "Limpiar disco" "Preferencias"; do case "|$IDS|" in *
 [ -z "$MISSING" ]; ok $? panel.opens "missing:$MISSING"
 
 # every element inside the panel window bounds, and the panel itself inside some display
-BAD=$(ax 'my openPanel()
+for i in 1 2 3; do   # right after opening, SwiftUI may not have laid out every row yet
+    BAD=$(ax 'my openPanel()
 tell application "System Events" to tell process "MiMenu"
   set w to my panelWin()
   set {wx, wy} to (get position of w)
@@ -423,6 +445,8 @@ tell application "System Events" to tell process "MiMenu"
   if seen < 25 then set end of bad to ("only " & seen & " elements measured")
   return (my joined(bad)) & "#" & wx & " " & wy & " " & ww & " " & wh
 end tell')
+    [[ "$BAD" == *"elements measured"* ]] || break; sleep 1
+done
 GEO=${BAD#*#}; BAD=${BAD%%#*}
 read -r wx wy ww wh <<< "$GEO"
 SCREENS_OK=$(osascript -l JavaScript -e "ObjC.import('AppKit');var ok=false,h=\$.NSScreen.screens.objectAtIndex(0).frame.size.height;for(var i=0;i<\$.NSScreen.screens.count;i++){var f=\$.NSScreen.screens.objectAtIndex(i).frame;var y=h-f.origin.y-f.size.height;if($wx>=f.origin.x-1&&$wy>=y-1&&$wx+$ww<=f.origin.x+f.size.width+1&&$wy+$wh<=y+f.size.height+1)ok=true}ok")
@@ -509,6 +533,24 @@ end tell" >/dev/null   # park it left of the menu panel so nothing covers the ca
     read -r cx cy cw ch <<< "$(ax 'canvasRect()')"
 }
 clip_differs() { "$H" getclip "$T/out.png" >/dev/null; [ "$("$H" diff "$T/a.png" "$T/out.png")" -gt "$1" ]; }
+
+# save as file: hovering a text row shows txt/md; each writes the whole text to /tmp/mimenu and copies the path
+FTEXT="uitest-file-$$-$RANDOM"
+printf '%s\nsegunda línea ñ\n' "$FTEXT" | pbcopy
+wait_for "[ -n \"\$(ax 'panelValueRow(\"$FTEXT\nsegunda línea ñ\n\")')\" ]" 8
+hover_text() {
+    local c; c=$(ax "panelValueRow(\"$FTEXT\nsegunda línea ñ\n\")"); [[ "$c" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || return 1
+    "$H" move 300 300 >/dev/null; sleep 0.4
+    read -r x y _ <<< "$c"; "$H" move "$x" "$y" >/dev/null; sleep 0.8
+}
+for ext in md txt; do
+    hover_text && wait_for "panel_has 'Guardar como .$ext'" 5 && ax "pressPanel(\"Guardar como .$ext\")" >/dev/null
+    wait_for "pbpaste | grep -qE '^/tmp/mimenu/texto-.*\\.$ext\$'" 4
+    F=$(pbpaste)
+    [[ "$F" == /tmp/mimenu/texto-*.$ext ]] && [ "$(cat "$F")" = "$(printf '%s\nsegunda línea ñ' "$FTEXT")" ]
+    ok $? "clipboard.save_as_$ext" "clipboard='$F', file missing or text differs"
+    [[ "$F" == /tmp/mimenu/texto-* ]] && rm -f "$F"
+done
 
 "$H" setclip "$T/a.png"
 wait_for '[ -n "$(image_row)" ]' 8; ok $? image.row_in_panel "no button with value Imagen under Portapapeles reciente"

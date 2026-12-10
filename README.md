@@ -14,6 +14,7 @@ Requiere macOS 15 o más nuevo y una Mac con chip de Apple (M1 o posterior).
 | Gestor de ventanas | Mueve la ventana activa a una mitad, la maximiza o la centra con atajos |
 | Alt-Tab | Cambia entre ventanas con miniaturas, como en Windows |
 | Historial del portapapeles | Guarda todo lo que copias, texto e imágenes, sin límite. No guarda contraseñas de gestores de contraseñas |
+| Texto a archivo | Sobre un texto del historial, los botones **txt** y **md** lo guardan completo en `/tmp/mimenu/` y copian la ruta del archivo. Sirve para pasarle textos muy largos a Claude ("lee este archivo"). macOS vacía `/tmp` al reiniciar |
 | Editor de imágenes | Sobre una imagen del historial: lápiz, resaltador, rectángulos, flechas y texto, en 6 colores y 3 grosores |
 | Limpiar teclado | Bloquea el teclado para limpiarlo; se desbloquea con un clic |
 | No dormir | Evita que la pantalla se apague |
@@ -58,13 +59,13 @@ La app se firma sin cuenta de desarrollador. Cada vez que la recompilas, macOS p
 ./build.sh test
 ```
 
-Corre las pruebas automáticas dentro de la app (99 pruebas, unos segundos).
+Corre las pruebas automáticas dentro de la app (103 pruebas, unos segundos).
 
 ```bash
 ./uitest.sh
 ```
 
-Abre la app real y la maneja con clics y teclado (83 pruebas, unos 8 minutos). Al terminar deja todo como estaba: portapapeles, historial, interruptores y brillo. No borra archivos ni escribe contraseñas. No toques el mouse ni el teclado mientras corre.
+Abre la app real y la maneja con clics y teclado (85 pruebas, unos 8 minutos). Al terminar deja todo como estaba: portapapeles, historial, interruptores y brillo. No borra archivos ni escribe contraseñas. No toques el mouse ni el teclado mientras corre.
 
 ## Estructura
 

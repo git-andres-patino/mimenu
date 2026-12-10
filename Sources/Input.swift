@@ -337,6 +337,24 @@ final class Clipboard: ObservableObject {
         }
     }
 
+    // ponytail: /tmp so nothing piles up: macOS empties it on restart and drops files untouched for 3 days.
+    static let filesDir = URL(fileURLWithPath: "/tmp/mimenu")
+
+    /// Writes the text to a new .txt/.md file and copies the file's path, so a long text can be handed
+    /// to Claude as "read this file". Returns the file, or nil if it can't be written.
+    @discardableResult
+    func saveAsFile(_ text: String, ext: String, dir: URL = Clipboard.filesDir) -> URL? {
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        let url = dir.appendingPathComponent("texto-\(f.string(from: Date())).\(ext)")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch { return nil }
+        pb.clearContents()
+        pb.setString(url.path, forType: .string)
+        return url
+    }
+
     func clear() {
         items.compactMap(\.image).forEach { try? FileManager.default.removeItem(at: imageURL($0)) }
         items = []
@@ -420,6 +438,12 @@ struct ClipRow: View {
                     iconButton("doc.on.doc", "Copiar imagen") { clip.copy(item) }
                 }
                 .padding(.trailing, 4).opacity(hover ? 1 : 0)
+            } else if let text = item.text {
+                HStack(spacing: 4) {
+                    fileButton("txt", "Guardar como .txt") { clip.saveAsFile(text, ext: "txt") }
+                    fileButton("md", "Guardar como .md") { clip.saveAsFile(text, ext: "md") }
+                }
+                .padding(.trailing, 4).opacity(hover ? 1 : 0)
             }
         }
         .onHover { hover = $0 }
@@ -430,6 +454,14 @@ struct ClipRow: View {
             Image(systemName: symbol).padding(5).background(.regularMaterial, in: Circle())
         }
         .buttonStyle(.plain).help(id).accessibilityLabel(id).accessibilityIdentifier(id)
+    }
+
+    private func fileButton(_ ext: String, _ id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(ext, systemImage: "doc.text").font(.caption2.weight(.medium))
+                .padding(.horizontal, 6).padding(.vertical, 3).background(.regularMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain).help(id + " y copiar la ruta").accessibilityLabel(id).accessibilityIdentifier(id)
     }
 }
 
